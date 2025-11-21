@@ -1,0 +1,629 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Raksha-Net: Enhanced Range Protocol</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --panel-bg: #1e293b;
+            --accent-red: #ef4444;
+            --accent-green: #22c55e;
+            --accent-blue: #3b82f6;
+            --accent-orange: #f97316;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+        }
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            height: 100vh;
+            user-select: none;
+        }
+
+        /* SIDEBAR */
+        #sidebar {
+            width: 320px;
+            background-color: var(--panel-bg);
+            border-right: 1px solid #334155;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 5px 0 15px rgba(0,0,0,0.3);
+            z-index: 100;
+        }
+
+        h1 { font-size: 24px; margin-bottom: 5px; color: var(--accent-green); letter-spacing: -1px; }
+        .subtitle { font-size: 12px; color: var(--text-muted); margin-bottom: 25px; }
+        .section-title { font-size: 12px; text-transform: uppercase; color: var(--text-muted); font-weight: bold; margin-bottom: 10px; letter-spacing: 1px; }
+
+        button {
+            width: 100%; padding: 12px; margin-bottom: 8px; background: #334155; border: 1px solid #475569;
+            color: white; border-radius: 6px; cursor: pointer; transition: all 0.2s; text-align: left;
+            display: flex; align-items: center; font-size: 14px;
+        }
+        button:hover { background: #475569; transform: translateX(2px); }
+        button i { margin-right: 10px; width: 20px; text-align: center; }
+        button.scenario-btn { border-left: 4px solid var(--accent-orange); }
+        button.primary { background: var(--accent-blue); border-color: var(--accent-blue); font-weight: bold; }
+
+        /* LOGS */
+        #console-output {
+            flex: 1; background: #000; border-radius: 6px; padding: 10px; font-family: 'Courier New', monospace;
+            font-size: 11px; overflow-y: auto; color: #00ff00; border: 1px solid #333;
+        }
+        .log-entry { margin-bottom: 4px; border-bottom: 1px solid #111; padding-bottom: 2px; }
+        .log-wifi { color: #facc15; font-weight: bold; }
+        .log-rescue { color: #22c55e; font-weight: bold; font-size: 1.1em; }
+        .log-dead { color: #94a3b8; font-style: italic; }
+        .log-err { color: #ef4444; }
+
+        /* MAP AREA */
+        #map-area {
+            flex: 1; position: relative;
+            background-image: radial-gradient(#334155 1px, transparent 1px);
+            background-size: 30px 30px;
+            overflow: hidden; cursor: crosshair;
+        }
+
+        /* NODES */
+        .node {
+            position: absolute; width: 60px; height: 100px; background: #1e293b;
+            border: 2px solid #94a3b8; border-radius: 12px;
+            display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+            padding: 5px; box-shadow: 0 10px 20px rgba(0,0,0,0.5); 
+            z-index: 50; cursor: grab;
+            transition: border-color 0.3s, opacity 0.3s, filter 0.3s;
+        }
+        .node:active { cursor: grabbing; transform: scale(1.05); border-color: #fff; }
+
+        .node.victim { border-color: var(--accent-red); }
+        .node.mule { border-color: var(--accent-blue); }
+        .node.authority { border-color: var(--accent-green); border-width: 3px; }
+        
+        .node.dead {
+            border-color: #475569 !important;
+            background: #0f172a !important;
+            filter: grayscale(100%); opacity: 0.6;
+        }
+        .node.dead .node-icon { color: #475569 !important; }
+        
+        .node.rescued { 
+            border-color: #22c55e; box-shadow: 0 0 30px #22c55e; background: #064e3b;
+        }
+        
+        .status-badge {
+            position: absolute; top: -25px; background: #22c55e; color: #fff;
+            font-size: 10px; padding: 2px 8px; border-radius: 4px; font-weight: bold;
+            display: none; animation: popIn 0.3s ease-out;
+        }
+        .node.rescued .status-badge { display: block; }
+
+        .deadman-timer {
+            position: absolute; top: -40px; color: #ef4444; font-weight: bold; 
+            background: #000; padding: 2px 8px; border-radius: 4px; border: 1px solid #ef4444;
+            font-size: 14px; z-index: 20; display: none;
+        }
+        .node.risk .deadman-timer { display: block; }
+
+        .node-icon { font-size: 24px; margin-top: 5px; pointer-events: none; }
+        .node-label { font-size: 10px; font-weight: bold; color: #fff; white-space: nowrap; pointer-events: none; }
+
+        /* RANGES - UPDATED SIZE */
+        .range-ble {
+            position: absolute; border: 1px dashed rgba(59, 130, 246, 0.5); border-radius: 50%;
+            pointer-events: none; z-index: 1; transform: translate(-50%, -50%);
+            animation: pulse-ble 2s infinite;
+        }
+        
+        .range-wifi {
+            position: absolute; border: 3px solid rgba(34, 197, 94, 0.6); background: rgba(34, 197, 94, 0.05);
+            border-radius: 50%; pointer-events: none; z-index: 2; transform: translate(-50%, -50%);
+            display: none; box-shadow: 0 0 30px rgba(34, 197, 94, 0.2);
+        }
+
+        @keyframes pulse-ble {
+            0% { transform: translate(-50%, -50%) scale(0.95); opacity: 0.6; }
+            50% { transform: translate(-50%, -50%) scale(1.0); opacity: 0.3; }
+            100% { transform: translate(-50%, -50%) scale(0.95); opacity: 0.6; }
+        }
+        @keyframes popIn { from { transform: scale(0); } to { transform: scale(1); } }
+
+        /* PACKETS & RESCUE TEAM */
+        .packet {
+            position: absolute; font-size: 20px; z-index: 100;
+            transition: top 0.6s linear, left 0.6s linear;
+            pointer-events: none;
+        }
+        .rescue-team {
+            position: absolute; width: 40px; height: 40px;
+            background: #22c55e; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            color: black; font-weight: bold; z-index: 110;
+            box-shadow: 0 0 15px #22c55e;
+            transition: top 2s ease-in-out, left 2s ease-in-out;
+            pointer-events: none;
+        }
+        .rescue-team::after {
+            content: ''; position: absolute; width: 100%; height: 100%;
+            border: 2px solid #22c55e; border-radius: 50%;
+            animation: ping 1s infinite;
+        }
+        @keyframes ping { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(2); opacity: 0; } }
+
+        #legend {
+            position: absolute; bottom: 20px; right: 20px;
+            background: rgba(0,0,0,0.8); padding: 15px; border-radius: 8px;
+            border: 1px solid #444; font-size: 12px; pointer-events: none;
+        }
+        .legend-item { display: flex; align-items: center; margin-bottom: 5px; }
+        .dot { width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }
+
+        /* MOBILE UI */
+        #mobile-ui-container {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 300px; height: 580px; background: #000; border-radius: 30px;
+            border: 8px solid #333; box-shadow: 0 20px 50px rgba(0,0,0,0.8);
+            display: none; flex-direction: column; overflow: hidden; z-index: 200;
+        }
+        .mobile-header { padding: 20px; background: #1e293b; text-align: center; border-bottom: 1px solid #333; }
+        .mobile-body { flex: 1; background: #0f172a; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 20px; }
+        .big-btn {
+            width: 200px; height: 200px; border-radius: 50%; border: none;
+            font-size: 24px; font-weight: bold; color: white; cursor: pointer;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.5);
+            transition: transform 0.1s;
+        }
+        .big-btn:active { transform: scale(0.95); }
+        .btn-sos { background: linear-gradient(135deg, #ef4444, #b91c1c); box-shadow: 0 0 30px rgba(239,68,68,0.4); }
+        .btn-safe { width: 100px; height: 50px; border-radius: 25px; background: #22c55e; font-size: 14px; }
+        .pulse-ring {
+            position: absolute; width: 100%; height: 100%; border-radius: 50%;
+            border: 4px solid rgba(239,68,68,0.5); animation: expand 2s infinite; pointer-events: none;
+        }
+        @keyframes expand { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
+
+    </style>
+</head>
+<body>
+
+    <div id="sidebar">
+        <h1>Raksha-Net <i class="fa-solid fa-network-wired"></i></h1>
+        <div class="subtitle">Enhanced Range Simulator</div>
+
+        <div class="control-section">
+            <div class="section-title">Scenarios</div>
+            <button class="scenario-btn" onclick="loadScenario('chain')">
+                <i class="fa-solid fa-link"></i> 1. Auto-Healing Mesh
+            </button>
+            <button class="scenario-btn" onclick="loadScenario('mule')">
+                <i class="fa-solid fa-person-hiking"></i> 2. Data Mule (Motion)
+            </button>
+            <button class="scenario-btn" onclick="loadScenario('deadman')">
+                <i class="fa-solid fa-skull-crossbones"></i> 3. Dead Man's Switch
+            </button>
+        </div>
+
+        <div class="control-section">
+            <div class="section-title">Controls</div>
+            <button class="primary" onclick="triggerGlobalSOS()">
+                <i class="fa-solid fa-tower-broadcast"></i> Manual SOS
+            </button>
+            <button onclick="loadScenario('ui_demo')">
+                <i class="fa-solid fa-mobile-screen-button"></i> Show Mobile App UI
+            </button>
+            <div style="font-size:11px; color:#94a3b8; margin-top:5px;">
+                <i class="fa-solid fa-mouse-pointer"></i> Right-click node to kill battery.
+            </div>
+        </div>
+
+        <div class="section-title">Event Log</div>
+        <div id="console-output">
+            <div class="log-entry">System ready...</div>
+        </div>
+    </div>
+
+    <div id="map-area">
+        <div id="legend">
+            <div class="legend-item"><div class="dot" style="background:var(--accent-red)"></div>Victim</div>
+            <div class="legend-item"><div class="dot" style="background:#3b82f6"></div>Relay/Mule</div>
+            <div class="legend-item"><div class="dot" style="background:#475569"></div>Dead Node</div>
+        </div>
+
+        <!-- MOBILE UI -->
+        <div id="mobile-ui-container">
+            <div class="mobile-header">
+                <h3 style="margin:0; color:#22c55e">Raksha Safe</h3>
+                <small style="color:#94a3b8">Zero Config Mode</small>
+            </div>
+            <div class="mobile-body">
+                <div style="color:#fff; text-align:center">Mesh Active</div>
+                <button class="big-btn btn-sos" onclick="mobileAppTriggerSOS()">
+                    <div class="pulse-ring"></div>SOS
+                </button>
+                <button class="big-btn btn-safe" onclick="mobileAppSafe()">Safe</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+    // --- CONFIG: Ranges Increased ---
+    const CONFIG = { 
+        bleRange: 250,     
+        wifiRange: 250,    
+        colors: { victim: '#ef4444', mule: '#3b82f6', auth: '#22c55e' } 
+    };
+    
+    let nodes = [];
+
+    class Node {
+        constructor(id, type, x, y, label) {
+            this.id = id; this.type = type; this.x = x; this.y = y;
+            this.storage = []; this.waypoints = []; this.speed = 3.0; 
+            this.isWifiActive = false; this.hasLoggedSwitch = false; this.isDead = false;
+            this.deadManTimer = 8.0; this.isDeadManActive = false;
+
+            this.element = this.createDOM(label);
+            this.rangeBLE = this.createRangeDOM('range-ble', CONFIG.bleRange);
+            this.rangeWifi = this.createRangeDOM('range-wifi', CONFIG.wifiRange);
+            this.updatePosition();
+            nodes.push(this);
+        }
+
+        createDOM(label) {
+            const el = document.createElement('div');
+            el.className = `node ${this.type}`;
+            el.id = `node-${this.id}`;
+            let icon = 'fa-mobile-screen';
+            if(this.type === 'mule') icon = 'fa-robot'; 
+            if(this.type === 'authority') icon = 'fa-building-shield';
+
+            el.innerHTML = `
+                <div class="deadman-timer">8s</div>
+                <div class="status-badge"><i class="fa-solid fa-check"></i> RESCUED</div>
+                <i class="fa-solid ${icon} node-icon" style="color:${CONFIG.colors[this.type]}"></i>
+                <div class="node-label">${label}</div>
+            `;
+
+            el.addEventListener('click', () => {
+                if(this.isDeadManActive && !isDragging && !this.isDead) {
+                    this.deadManTimer = 8.0;
+                    el.style.borderColor = '#22c55e';
+                    setTimeout(() => el.style.borderColor = '', 500);
+                }
+            });
+            el.addEventListener('contextmenu', (e) => {
+                e.preventDefault(); this.toggleLife();
+            });
+            document.getElementById('map-area').appendChild(el);
+            return el;
+        }
+
+        createRangeDOM(cls, radius) {
+            const el = document.createElement('div');
+            el.className = cls;
+            el.style.width = (radius * 2) + 'px';
+            el.style.height = (radius * 2) + 'px';
+            document.getElementById('map-area').appendChild(el);
+            return el;
+        }
+
+        toggleLife() {
+            this.isDead = !this.isDead;
+            if(this.isDead) {
+                this.element.classList.add('dead');
+                this.rangeBLE.style.display = 'none';
+                this.rangeWifi.style.display = 'none';
+            } else {
+                this.element.classList.remove('dead');
+            }
+        }
+
+        updatePosition() {
+            this.element.style.left = (this.x - 30) + 'px';
+            this.element.style.top = (this.y - 50) + 'px';
+            this.rangeBLE.style.left = this.x + 'px';
+            this.rangeBLE.style.top = this.y + 'px';
+            this.rangeWifi.style.left = this.x + 'px';
+            this.rangeWifi.style.top = this.y + 'px';
+
+            if(!this.isDead) {
+                if (this.isWifiActive) {
+                    this.rangeWifi.style.display = 'block';
+                    this.rangeBLE.style.display = 'none'; 
+                } else {
+                    this.rangeWifi.style.display = 'none';
+                    this.rangeBLE.style.display = 'block'; 
+                }
+            }
+        }
+
+        tick() {
+            if(this.isDead) return;
+
+            // Move
+            if (this.waypoints.length > 0) {
+                const target = this.waypoints[0];
+                const dx = target.x - this.x;
+                const dy = target.y - this.y;
+                const dist = Math.sqrt(dx*dx + dy*dy);
+                if (dist > 4) {
+                    this.x += (dx / dist) * this.speed;
+                    this.y += (dy / dist) * this.speed;
+                    this.updatePosition();
+                } else {
+                    this.waypoints.shift();
+                }
+            }
+
+            // Dead Man
+            if (this.isDeadManActive && this.type === 'victim') {
+                if (!this.element.classList.contains('rescued')) {
+                    this.deadManTimer -= 0.016; 
+                    this.element.querySelector('.deadman-timer').innerText = Math.ceil(this.deadManTimer) + 's';
+                    if (this.deadManTimer <= 0) {
+                        this.deadManTimer = 0;
+                        if (this.storage.filter(p => p.type === 'sos').length === 0) {
+                            const pkt = { id: Date.now(), type: 'sos', originId: this.id };
+                            this.storage.push(pkt);
+                            this.element.style.boxShadow = '0 0 50px red';
+                            spawnEmergencyRelay(this);
+                        }
+                    }
+                } else {
+                    this.element.classList.remove('risk');
+                }
+            }
+
+            this.isWifiActive = false; 
+            this.scanNeighbors();
+            
+            if(this.isWifiActive) {
+                this.rangeWifi.style.display = 'block';
+                this.rangeBLE.style.display = 'none';
+            } else {
+                this.rangeWifi.style.display = 'none';
+                this.rangeBLE.style.display = 'block';
+            }
+        }
+
+        scanNeighbors() {
+            nodes.forEach(neighbor => {
+                if (neighbor.id === this.id || neighbor.isDead) return;
+                
+                const dist = Math.hypot(neighbor.x - this.x, neighbor.y - this.y);
+                
+                if (dist < CONFIG.wifiRange) {
+                    this.isWifiActive = true; 
+                    // Only auto-trigger for deadman/mule logic
+                    if (this.type === 'victim' && neighbor.type === 'mule' && this.storage.length === 0 && !this.isDeadManActive && !this.element.dataset.manualOnly) {
+                         triggerGlobalSOS(); 
+                    }
+                    
+                    this.storage.forEach(pkt => {
+                        if (!neighbor.hasPacket(pkt.id)) this.transmit(neighbor, pkt);
+                    });
+                }
+            });
+        }
+
+        transmit(target, pkt) {
+            if(target.hasPacket(pkt.id)) return;
+            animatePacket(this, target, pkt);
+            if(!this.hasLoggedSwitch) {
+                 log(`[Link] Node ${this.id} -> Node ${target.id} (High Bandwidth)`, 'wifi');
+                 this.hasLoggedSwitch = true; 
+                 setTimeout(() => this.hasLoggedSwitch = false, 3000);
+            }
+            target.receive(pkt);
+        }
+
+        receive(pkt) {
+            if (this.hasPacket(pkt.id)) return;
+            this.storage.push(pkt);
+            log(`[RX] Node ${this.id} received payload.`);
+            
+            // HEALING LOGIC
+            if (this.id === 10 && pkt.type === 'sos') {
+                log("⚠️ MESH BREAK DETECTED! Node A cannot reach Node B.", 'log-err');
+                setTimeout(() => {
+                    log("🤖 AUTO-SYSTEM: Deploying Repair Drone...", 'wifi');
+                    const relay = new Node(55, 'mule', 400, 50, 'Repair Drone');
+                    const h = document.getElementById('map-area').clientHeight;
+                    relay.waypoints = [{x: 400, y: h/2}]; 
+                }, 1500);
+            }
+
+            if (this.type === 'authority' && pkt.type === 'sos') {
+                log(`[POLICE HQ] SOS RECEIVED! Dispatching Rescue...`, 'rescue');
+                dispatchRescueTeam(this, pkt.originId);
+            }
+        }
+
+        hasPacket(pktId) { return this.storage.some(p => p.id === pktId); }
+    }
+
+    // --- HELPERS ---
+
+    function spawnEmergencyRelay(victimNode) {
+        const police = nodes.find(n => n.type === 'authority');
+        if(!police) return;
+        setTimeout(() => {
+            log(`[SYSTEM] Reinforcement Node Spawning...`, 'wifi');
+            const relay = new Node(Date.now(), 'mule', victimNode.x - 200, victimNode.y + 100, 'Relay');
+            relay.waypoints = [{x: victimNode.x + 20, y: victimNode.y}, {x: police.x, y: police.y}];
+        }, 1000);
+    }
+
+    function dispatchRescueTeam(policeNode, victimId) {
+        const victimNode = nodes.find(n => n.id === victimId);
+        if (!victimNode) return;
+        
+        const team = document.createElement('div');
+        team.className = 'rescue-team';
+        team.innerHTML = '<i class="fa-solid fa-truck-medical"></i>';
+        team.style.left = policeNode.x + 'px';
+        team.style.top = policeNode.y + 'px';
+        document.getElementById('map-area').appendChild(team);
+        
+        setTimeout(() => {
+            team.style.left = victimNode.x + 'px';
+            team.style.top = victimNode.y + 'px';
+        }, 100);
+
+        setTimeout(() => {
+            team.remove(); 
+            victimNode.element.classList.add('rescued');
+            victimNode.element.querySelector('.node-icon').className = 'fa-solid fa-hands-holding-child node-icon';
+            log(`✅ RESCUE COMPLETE: Victim ${victimId} Saved.`, 'rescue');
+        }, 2500);
+    }
+
+    function triggerGlobalSOS() {
+        const victims = nodes.filter(n => n.type === 'victim');
+        if (victims.length === 0) return;
+        victims.forEach(v => {
+            if(v.isDead) return;
+            if (v.storage.some(p => p.type === 'sos')) return; 
+            const pkt = { id: Date.now(), type: 'sos', originId: v.id };
+            v.storage.push(pkt);
+            log(`[SOS] Victim ${v.id} broadcasting!`, 'log-err');
+            visualFlare(v.x, v.y);
+        });
+    }
+
+    function visualFlare(x, y) {
+        const flare = document.createElement('div');
+        flare.style.cssText = `position:absolute; left:${x}px; top:${y}px; width:200px; height:200px; border-radius:50%; background:rgba(239,68,68,0.4); transform:translate(-50%,-50%); animation:popIn 0.5s reverse forwards; pointer-events:none;`;
+        document.getElementById('map-area').appendChild(flare);
+        setTimeout(() => flare.remove(), 500);
+    }
+
+    function animatePacket(start, end, pkt) {
+        const el = document.createElement('div');
+        el.className = 'packet';
+        el.innerHTML = pkt.type === 'sos' ? '🆘' : '📦';
+        el.style.left = start.x + 'px';
+        el.style.top = start.y + 'px';
+        document.getElementById('map-area').appendChild(el);
+        setTimeout(() => {
+            el.style.left = end.x + 'px';
+            el.style.top = end.y + 'px';
+        }, 50);
+        setTimeout(() => el.remove(), 650);
+    }
+
+    function log(msg, type='') {
+        const consoleEl = document.getElementById('console-output');
+        const line = document.createElement('div');
+        line.className = 'log-entry';
+        if(type === 'wifi') line.className += ' log-wifi';
+        if(type === 'rescue') line.className += ' log-rescue';
+        if(type === 'dead') line.className += ' log-dead';
+        if(type === 'log-err') line.style.color = '#ef4444';
+        const time = new Date().toLocaleTimeString('en-US', {minute:'numeric', second:'numeric'});
+        line.innerHTML = `<span style="color:#666">[${time}]</span> ${msg}`;
+        consoleEl.prepend(line);
+    }
+
+    // --- SCENARIOS ---
+    function loadScenario(type) {
+        nodes.forEach(n => n.element.remove());
+        document.querySelectorAll('.range-ble, .range-wifi').forEach(e => e.remove());
+        nodes = [];
+        document.getElementById('mobile-ui-container').style.display = 'none';
+        
+        const w = document.getElementById('map-area').clientWidth;
+        const h = document.getElementById('map-area').clientHeight;
+        log(`Loading Scenario: ${type.toUpperCase()}`);
+
+        if (type === 'chain') {
+            const v = new Node(1, 'victim', 100, h/2, 'Victim');
+            v.element.dataset.manualOnly = "true"; // Flag to prevent auto-fire
+            new Node(10, 'mule', 250, h/2, 'Node A');
+            // Broken link gap
+            new Node(11, 'mule', 550, h/2, 'Node B'); 
+            new Node(99, 'authority', 700, h/2, 'Police HQ');
+            
+            log("Setup: Chain is BROKEN. Click 'Manual SOS' to test healing.", 'log-err');
+        } 
+        else if (type === 'mule') {
+            new Node(1, 'victim', w/2, h/2, 'Trapped Victim');
+            new Node(99, 'authority', w - 80, h/2 - 150, 'Police Station');
+            const mule = new Node(2, 'mule', 50, h/2 + 100, 'Volunteer');
+            mule.waypoints = [{x: w/2, y: h/2}, {x: w - 80, y: h/2 - 150}];
+        }
+        else if (type === 'ui_demo') {
+            document.getElementById('mobile-ui-container').style.display = 'flex';
+        }
+        else if (type === 'deadman') {
+            const v = new Node(1, 'victim', 200, h/2, 'Unconscious?');
+            v.isDeadManActive = true; v.element.classList.add('risk');
+            new Node(99, 'authority', w - 100, h/2, 'Monitoring Stn');
+            log("⚠️ DEAD MAN SWITCH: Waiting...", 'deadman');
+        }
+    }
+
+    // --- ENGINE ---
+    function loop() {
+        nodes.forEach(n => n.tick());
+        requestAnimationFrame(loop);
+    }
+    
+    // --- DRAG ---
+    let draggedNode = null, isDragging = false, dragOffsetX = 0, dragOffsetY = 0;
+    document.addEventListener('mousedown', (e) => {
+        const nodeEl = e.target.closest('.node');
+        if(nodeEl && e.button === 0) {
+            isDragging = false;
+            draggedNode = nodes.find(n => n.id === parseInt(nodeEl.id.split('-')[1]));
+            if(draggedNode) {
+                const rect = document.getElementById('map-area').getBoundingClientRect();
+                dragOffsetX = (e.clientX - rect.left) - draggedNode.x;
+                dragOffsetY = (e.clientY - rect.top) - draggedNode.y;
+            }
+        }
+    });
+    document.addEventListener('mousemove', (e) => {
+        if (draggedNode) {
+            isDragging = true;
+            const rect = document.getElementById('map-area').getBoundingClientRect();
+            let newX = (e.clientX - rect.left) - dragOffsetX;
+            let newY = (e.clientY - rect.top) - dragOffsetY;
+            newX = Math.max(30, Math.min(rect.width - 30, newX));
+            newY = Math.max(50, Math.min(rect.height - 50, newY));
+            draggedNode.x = newX; draggedNode.y = newY;
+            draggedNode.updatePosition();
+        }
+    });
+    document.addEventListener('mouseup', () => {
+        draggedNode = null; setTimeout(() => isDragging = false, 100);
+    });
+
+    // Mobile UI
+    function mobileAppTriggerSOS() {
+        document.getElementById('mobile-ui-container').style.display = 'none';
+        const w = document.getElementById('map-area').clientWidth, h = document.getElementById('map-area').clientHeight;
+        nodes.forEach(n => n.element.remove()); nodes = [];
+        new Node(1, 'victim', w/2, h/2, 'App User');
+        new Node(99, 'authority', w - 100, h/2, 'Police HQ');
+        new Node(2, 'mule', w/2 + 120, h/2, 'Relay');
+        triggerGlobalSOS();
+    }
+    function mobileAppSafe() { alert("Status: SAFE."); }
+
+    loop();
+    loadScenario('chain');
+
+</script>
+</body>
+</html>
